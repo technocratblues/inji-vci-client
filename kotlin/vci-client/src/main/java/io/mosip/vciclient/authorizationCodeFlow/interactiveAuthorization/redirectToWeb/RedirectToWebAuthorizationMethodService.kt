@@ -7,14 +7,15 @@ import io.mosip.vciclient.authorizationCodeFlow.interactiveAuthorization.respons
 import io.mosip.vciclient.authorizationCodeFlow.interactiveAuthorization.handler.InteractionType
 import io.mosip.vciclient.authorizationServer.AuthorizationUrlBuilder
 import io.mosip.vciclient.authorizationServer.PushedAuthorizationRequestService
-import io.mosip.vciclient.authorizationServer.PushedAuthorizationClientDetails
 import io.mosip.vciclient.authorizationServer.PushedAuthorizationRequest
-import io.mosip.vciclient.authorizationServer.PushedAuthorizationSecurityDetails
 import io.mosip.vciclient.constants.OpenWebPageCallback
 import io.mosip.vciclient.exception.InteractiveAuthorizationException
 import io.mosip.vciclient.exception.PushedAuthorizationRequestException
 import kotlinx.coroutines.CancellationException
 import java.util.logging.Logger
+import io.mosip.vciclient.authorizationServer.AuthorizationRequest
+import io.mosip.vciclient.authorizationServer.AuthorizationClientDetails
+import io.mosip.vciclient.authorizationServer.AuthorizationSecurityDetails
 
 class RedirectToWebAuthorizationMethodService(
     val openWebPage: OpenWebPageCallback,
@@ -95,12 +96,12 @@ class RedirectToWebAuthorizationMethodService(
         val parResponse = parService.pushAuthorizationRequest(
             PushedAuthorizationRequest(
                 parEndpoint = parEndpoint,
-                client = PushedAuthorizationClientDetails(
+                client = AuthorizationClientDetails(
                     clientId = requestData.clientMetadata.clientId,
                     redirectUri = requestData.clientMetadata.redirectUri,
                     scope = requestData.scope,
                 ),
-                security = PushedAuthorizationSecurityDetails(
+                security = AuthorizationSecurityDetails(
                     codeChallenge = requestData.pkceSession.codeChallenge,
                     state = requestData.pkceSession.state,
                     nonce = requestData.pkceSession.nonce,
@@ -123,7 +124,7 @@ class RedirectToWebAuthorizationMethodService(
         requestData: ImplicitAuthorizationRequestData,
     ): String {
         return AuthorizationUrlBuilder.buildAuthorizationRequestUrl(
-            io.mosip.vciclient.authorizationServer.AuthorizationRequest(
+            AuthorizationRequest(
                 baseUrl = requestData.authorizeUrl,
                 client = io.mosip.vciclient.authorizationServer.AuthorizationClientDetails(
                     clientId = requestData.clientMetadata.clientId,

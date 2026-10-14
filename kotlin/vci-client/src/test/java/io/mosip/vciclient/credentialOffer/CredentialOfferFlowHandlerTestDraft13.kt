@@ -29,6 +29,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.jupiter.api.assertThrows
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
+import io.mosip.vciclient.credentialOffer.IssuanceCallbacks
 
 class CredentialOfferFlowHandlerTest {
     private val mockCredentialResponse = CredentialResponseDraft13(
@@ -53,16 +56,18 @@ class CredentialOfferFlowHandlerTest {
     private fun createDownloadRequest(
         traceabilityId: String? = null,
     ) = CredentialDownloadRequest(
-        authorizationCodeOptions = AuthorizationCodeRequestOptions(
+        client = AuthorizationCodeClient(
             clientMetadata = mockClientMetadata,
             authorizationMethods = listOf(authorizationMethod),
-            traceabilityId = traceabilityId
         ),
-        transactionOptions = CredentialTransactionOptions(
+        callbacks = IssuanceCallbacks(
             getTxCode = txCode,
             getTokenResponse = getTokenResponse,
             onCheckIssuerTrust = onCheckIssuerTrust,
-        )
+        ),
+        options = FlowOptions(
+            traceabilityId = traceabilityId,
+    )
     )
 
     @Before

@@ -49,25 +49,25 @@ class PushedAuthorizationRequestServiceTest {
         } returns response
     }
 
-    private fun createRequest(
+        private fun createRequest(
         clientId: String = "client-id",
         redirectUri: String = "app://callback",
         codeChallenge: String = "challenge",
         state: String = "state-123",
         nonce: String = "nonce-123",
-        scope: String? = "openid",
-        dpopJkt: String? = null,
+        scope: String = "openid",
+        dpopJkt: String = "",
         clientAuthParams: Map<String, String> = emptyMap(),
     ) = PushedAuthorizationRequest(
         parEndpoint = parEndpoint,
-        client = PushedAuthorizationClientDetails(
+        client = AuthorizationClientDetails(
             clientId = clientId,
             redirectUri = redirectUri,
             scope = scope,
         ),
-        security = PushedAuthorizationSecurityDetails(
-            codeChallenge = codeChallenge,
+        security = AuthorizationSecurityDetails(
             state = state,
+            codeChallenge = codeChallenge,
             nonce = nonce,
             dpopJkt = dpopJkt,
         ),

@@ -20,7 +20,8 @@ import io.mosip.vciclient.token.TokenResponse
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
-
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
 import io.mosip.vciclient.preAuthCodeFlow.CredentialRequestContext
 import io.mosip.vciclient.preAuthCodeFlow.PreAuthFlowOptions
 import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeCredentialRequest
@@ -92,14 +93,16 @@ class CredentialOfferFlowHandlerV1Test {
             credentialOffer = "offer",
             getProofs = { _ -> CredentialRequestProofs(proofs = listOf("proof-1")) },
             request = CredentialDownloadRequest(
-                authorizationCodeOptions = AuthorizationCodeRequestOptions(
+                 client = AuthorizationCodeClient(
                     clientMetadata = clientMetadata,
                     authorizationMethods = authorizationMethods,
                 ),
-                transactionOptions = CredentialTransactionOptions(
+                callbacks = IssuanceCallbacks(
                     getTxCode = null,
                     getTokenResponse = tokenCallback,
                     onCheckIssuerTrust = { _, _ -> true },
+                ),
+                options = FlowOptions(
                     downloadTimeoutInMillis = 11_000,
                 )
             )
@@ -134,15 +137,16 @@ class CredentialOfferFlowHandlerV1Test {
             credentialOffer = "offer",
             getProofs = { _ -> CredentialRequestProofs(proofs = listOf("proof-1")) },
             request = CredentialDownloadRequest(
-                authorizationCodeOptions = AuthorizationCodeRequestOptions(
+                client = AuthorizationCodeClient(
                     clientMetadata = clientMetadata,
                     authorizationMethods = authorizationMethods,
-                    traceabilityId = "trace-1",
                 ),
-                transactionOptions = CredentialTransactionOptions(
+                callbacks = IssuanceCallbacks(
                     getTxCode = null,
                     getTokenResponse = tokenCallback,
                     onCheckIssuerTrust = { _, _ -> true },
+                      ),
+                options = FlowOptions(
                     downloadTimeoutInMillis = 11_000,
                 )
             )
@@ -174,15 +178,16 @@ class CredentialOfferFlowHandlerV1Test {
             credentialOffer = "offer",
             getProofs = { _ -> CredentialRequestProofs(proofs = listOf("proof-1")) },
             request = CredentialDownloadRequest(
-                authorizationCodeOptions = AuthorizationCodeRequestOptions(
+                client = AuthorizationCodeClient(
                     clientMetadata = clientMetadata,
                     authorizationMethods = authorizationMethods,
                 ),
-                transactionOptions = CredentialTransactionOptions(
+                callbacks = IssuanceCallbacks(
                     getTxCode = null,
                     getTokenResponse = tokenCallback,
                     onCheckIssuerTrust = { _, _ -> true },
-                )
+                ),
+                options = FlowOptions()
             )
         )
 

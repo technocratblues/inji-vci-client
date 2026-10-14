@@ -4,7 +4,7 @@ import io.mosip.vciclient.constants.GrantType
 import io.mosip.vciclient.constants.TokenResponseCallback
 import io.mosip.vciclient.dpop.DPoPManager
 
-data class TokenRequestParams(
+private data class TokenRequestParams(
     val grantType: GrantType,
     val getTokenResponse: TokenResponseCallback,
     val tokenEndpoint: String,
@@ -25,7 +25,7 @@ class TokenService {
         txCode: String? = null,
         dpopManager: DPoPManager = DPoPManager(),
     ): TokenResponse = obtainAccessToken(
-       TokenRequestParams(
+        TokenRequestParams(
         grantType = GrantType.PRE_AUTHORIZED,
         getTokenResponse = getTokenResponse,
         tokenEndpoint = tokenEndpoint,
@@ -55,10 +55,8 @@ class TokenService {
         dpopManager = dpopManager
     )
     )
-    
 
-
-    private suspend fun obtainAccessToken(
+        private suspend fun obtainAccessToken(
         params: TokenRequestParams
     ): TokenResponse {
         val dpopProof = if (params.dpopManager.isInitialized) {

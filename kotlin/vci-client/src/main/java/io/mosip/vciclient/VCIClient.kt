@@ -9,10 +9,8 @@ import io.mosip.vciclient.constants.ProofsCallback
 import io.mosip.vciclient.constants.TokenResponseCallback
 import io.mosip.vciclient.constants.TxCodeCallback
 import io.mosip.vciclient.credential.response.CredentialResponse
-import io.mosip.vciclient.credentialOffer.AuthorizationCodeRequestOptions
 import io.mosip.vciclient.credentialOffer.CredentialDownloadRequest
 import io.mosip.vciclient.credentialOffer.CredentialOfferFlowHandler
-import io.mosip.vciclient.credentialOffer.CredentialTransactionOptions
 import io.mosip.vciclient.dpop.DPoPManager
 import io.mosip.vciclient.exception.DPoPException
 import io.mosip.vciclient.exception.VCIClientException
@@ -20,6 +18,9 @@ import io.mosip.vciclient.issuerMetadata.IssuerMetadataService
 import io.mosip.vciclient.trustedIssuer.TrustedIssuerFlowHandler
 import io.mosip.vciclient.trustedIssuer.TrustedIssuerCredentialRequest
 import java.util.logging.Logger
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
+import io.mosip.vciclient.credentialOffer.IssuanceCallbacks
 
 class VCIClient(val traceabilityId: String) {
     
@@ -148,15 +149,17 @@ class VCIClient(val traceabilityId: String) {
                 credentialOffer = credentialOffer,
                 getProofs = getProofs,
                 request = CredentialDownloadRequest(
-                    authorizationCodeOptions = AuthorizationCodeRequestOptions(
+                    client = AuthorizationCodeClient(
                         clientMetadata = clientMetadata,
                         authorizationMethods = authorizations,
-                        traceabilityId = traceabilityId,
                     ),
-                    transactionOptions = CredentialTransactionOptions(
+                    callbacks = IssuanceCallbacks(
                         getTxCode = getTxCode,
                         getTokenResponse = getTokenResponse,
                         onCheckIssuerTrust = onCheckIssuerTrust,
+                    ),
+                    options = FlowOptions(
+                        traceabilityId = traceabilityId,
                         downloadTimeoutInMillis = downloadTimeoutInMillis,
                         dpopManager = dpopManager,
                     ),

@@ -28,24 +28,28 @@ import io.mosip.vciclient.token.TokenResponse
 import io.mosip.vciclient.token.TokenService
 import java.util.logging.Logger
 
-internal data class CredentialRequestConfiguration(
+internal data class CredentialTarget(
     val issuerMetadata: IssuerMetadata,
     val credentialConfigurationId: String,
-    val clientMetadata: ClientMetadata,
-    val authorizationMethods: List<AuthorizationMethod>,
+    val proofBindingContext: ProofBindingContext,
 )
 
-internal data class CredentialRequestOptions(
-    val proofBindingContext: ProofBindingContext,
+internal data class AuthorizationCodeClient(
+    val clientMetadata: ClientMetadata,
+    val authorizationMethods: List<AuthorizationMethod> = emptyList(),
     val credentialOffer: CredentialOffer? = null,
+)
+
+internal data class FlowOptions(
     val downloadTimeoutInMillis: Long = Constants.DEFAULT_NETWORK_TIMEOUT_IN_MILLIS,
     val traceabilityId: String? = null,
     val dpopManager: DPoPManager = DPoPManager(),
 )
 
 internal data class AuthorizationCodeCredentialRequest(
-    val configuration: CredentialRequestConfiguration,
-    val options: CredentialRequestOptions,
+    val target: CredentialTarget,
+    val client: AuthorizationCodeClient,
+    val options: FlowOptions = FlowOptions(),
     val getTokenResponse: TokenResponseCallback,
 )
 
@@ -64,21 +68,21 @@ internal class AuthorizationCodeFlowService(
         getProofs: ProofsCallback,
     ): CredentialResponse {
         return executeRequestCredentials(request) { token ->
-            val configuration = request.configuration
+            val target = request.target
             val options = request.options
 
             val nonce = resolveNonce(
-                issuerMetadata = configuration.issuerMetadata,
+                issuerMetadata = target.issuerMetadata,
                 timeoutInMillis = options.downloadTimeoutInMillis,
-                dpopManager = options.dpopManager,
+                dpopManager = options.dpopManager
             )
 
             val proofs = try {
                 getProofs(
-                    options.proofBindingContext.toCredentialRequestProofMetadata(
-                        configuration.issuerMetadata.credentialIssuer,
-                        nonce,
-                    ),
+                    target.proofBindingContext.toCredentialRequestProofMetadata(
+                        target.issuerMetadata.credentialIssuer,
+                        nonce
+                    )
                 )
             } catch (e: Exception) {
                 throw DownloadFailedException(
@@ -88,8 +92,8 @@ internal class AuthorizationCodeFlowService(
             }
 
             credentialExecutor.requestCredential(
-                issuerMetadata = configuration.issuerMetadata,
-                credentialConfigurationId = configuration.credentialConfigurationId,
+                issuerMetadata = target.issuerMetadata,
+                credentialConfigurationId = target.credentialConfigurationId,
                 proofs = proofs,
                 accessToken = token.accessToken,
                 downloadTimeoutInMillis = options.downloadTimeoutInMillis,
@@ -104,14 +108,14 @@ internal class AuthorizationCodeFlowService(
         getProofJwt: ProofJwtCallback,
     ): CredentialResponseDraft13 {
         return executeRequestCredentials(request) { token ->
-            val configuration = request.configuration
+            val target = request.target
             val options = request.options
             val nonce = NonceService.extractNonceFromTokenResponse(token)
 
             val jwt = try {
                 getProofJwt(
-                    options.proofBindingContext.toCredentialRequestProofMetadata(
-                        configuration.issuerMetadata.credentialIssuer,
+                    target.proofBindingContext.toCredentialRequestProofMetadata(
+                        target.issuerMetadata.credentialIssuer,
                         nonce,
                     ),
                 )
@@ -123,8 +127,8 @@ internal class AuthorizationCodeFlowService(
             }
 
             credentialExecutor.requestCredentialDraft13(
-                issuerMetadata = configuration.issuerMetadata,
-                credentialConfigurationId = configuration.credentialConfigurationId,
+                issuerMetadata = target.issuerMetadata,
+                credentialConfigurationId = target.credentialConfigurationId,
                 proof = JWTProof(jwt),
                 accessToken = token.accessToken,
                 downloadTimeoutInMillis = options.downloadTimeoutInMillis,
@@ -138,32 +142,27 @@ internal class AuthorizationCodeFlowService(
         request: AuthorizationCodeCredentialRequest,
         requestCredential: suspend (TokenResponse) -> Response?,
     ): Response {
-        val configuration = request.configuration
-        val options = request.options
+        val target = request.target
+        val client = request.client
 
         try {
             val pkceSession = pkceSessionManager.createSession()
 
             val authorizationServerMetadata = try {
-                authorizationServerResolver.resolveForAuthCode(
-                    configuration.issuerMetadata,
-                    options.credentialOffer,
-                )
+                authorizationServerResolver.resolveForAuthCode(target.issuerMetadata, client.credentialOffer)
             } catch (e: DownloadFailedException) {
                 throw e
             } catch (e: VCIClientException) {
                 throw DownloadFailedException(
-                    "Failed to resolve authorization server metadata for issuer " +
-                        "${configuration.issuerMetadata.credentialIssuer}: ${e.message}",
+                    "Failed to resolve authorization server metadata for issuer ${target.issuerMetadata.credentialIssuer}: ${e.message} ",
                     issuerErrorCode = e.issuerErrorCode,
                     issuerErrorDescription = e.issuerErrorDescription,
                     cause = e,
                 )
             } catch (e: Exception) {
                 throw DownloadFailedException(
-                    "Failed to resolve authorization server metadata for issuer " +
-                        "${configuration.issuerMetadata.credentialIssuer}: ${e.message}",
-                    cause = e,
+                    "Failed to resolve authorization server metadata for issuer ${target.issuerMetadata.credentialIssuer}: ${e.message}",
+                    cause = e
                 )
             }
             val token = try {
@@ -212,13 +211,14 @@ internal class AuthorizationCodeFlowService(
         request: AuthorizationCodeCredentialRequest,
         pkceSession: PKCESessionManager.PKCESession,
     ): TokenResponse {
-        val configuration = request.configuration
+        val target = request.target
+        val client = request.client
         val options = request.options
 
-        val tokenEndpoint = configuration.issuerMetadata.tokenEndpoint
+        val tokenEndpoint = target.issuerMetadata.tokenEndpoint
             ?: authorizationServerMetadata.tokenEndpoint
             ?: throw DownloadFailedException(
-                "Missing token endpoint for issuer ${configuration.issuerMetadata.credentialIssuer}"
+                "Missing token endpoint for issuer ${target.issuerMetadata.credentialIssuer}"
             )
 
         options.dpopManager.initialize(
@@ -237,8 +237,8 @@ internal class AuthorizationCodeFlowService(
                 getTokenResponse = request.getTokenResponse,
                 tokenEndpoint = tokenEndpoint,
                 authCode = authCode,
-                clientId = configuration.clientMetadata.clientId,
-                redirectUri = configuration.clientMetadata.redirectUri,
+                clientId = client.clientMetadata.clientId,
+                redirectUri = client.clientMetadata.redirectUri,
                 codeVerifier = pkceSession.codeVerifier,
                 dpopManager = options.dpopManager
             )
@@ -320,15 +320,16 @@ internal class AuthorizationCodeFlowService(
         request: AuthorizationCodeCredentialRequest,
         pkceSession: PKCESessionManager.PKCESession,
     ): String {
-        val configuration = request.configuration
+        val target = request.target
+        val client = request.client
         val options = request.options
 
         val response = try {
             interactiveAuthorizationHandler.handle(
                 endpoint = endpoint,
-                clientMetadata = configuration.clientMetadata,
-                credentialConfigurationId = configuration.credentialConfigurationId,
-                authorizationMethods = configuration.authorizationMethods,
+                clientMetadata = client.clientMetadata,
+                credentialConfigurationId = target.credentialConfigurationId,
+                authorizationMethods = client.authorizationMethods,
                 pkceSession = pkceSession,
                 traceabilityId = options.traceabilityId,
                 dpopJkt = options.dpopManager.jwkThumbprint()
@@ -360,35 +361,35 @@ internal class AuthorizationCodeFlowService(
         request: AuthorizationCodeCredentialRequest,
         pkceSession: PKCESessionManager.PKCESession,
     ): String {
-        val configuration = request.configuration
+        val target = request.target
+        val client = request.client
         val options = request.options
 
         val authorizationEndpoint = authorizationServerMetadata.authorizationEndpoint
             ?: throw DownloadFailedException(
-                "Missing authorization endpoint for issuer ${configuration.issuerMetadata.credentialIssuer}"
+                "Missing authorization endpoint for issuer ${target.issuerMetadata.credentialIssuer}"
             )
 
         val redirectToWebAuthMethod =
-            configuration.authorizationMethods
+            client.authorizationMethods
                 .firstOrNull { it is AuthorizationMethod.RedirectToWeb } as? AuthorizationMethod.RedirectToWeb
 
         if (redirectToWebAuthMethod == null) {
             throw DownloadFailedException(
-                "No authorization method available to obtain authorization code from " +
-                    authorizationEndpoint,
+                "No authorization method available to obtain authorization code from $authorizationEndpoint",
             )
         }
 
         logger.info(
             "Using non-interactive authorization endpoint: $authorizationEndpoint " +
-                "(redirect_to_web) for issuer=${configuration.issuerMetadata.credentialIssuer}"
+                "(redirect_to_web) for issuer=${target.issuerMetadata.credentialIssuer}"
         )
 
         val requestData = ImplicitAuthorizationRequestData(
             authorizeUrl = authorizationEndpoint,
-            clientMetadata = configuration.clientMetadata,
+            clientMetadata = client.clientMetadata,
             pkceSession = pkceSession,
-            scope = configuration.issuerMetadata.scope,
+            scope = target.issuerMetadata.scope,
             dpopJkt = options.dpopManager.jwkThumbprint(),
             pushedAuthorizationRequestEndpoint =
                 authorizationServerMetadata.pushedAuthorizationRequestEndpoint,
@@ -414,7 +415,7 @@ internal class AuthorizationCodeFlowService(
         }
         return response.authorizationCode
             ?: throw DownloadFailedException(
-                "Authorization code not received from non-interactive authorization endpoint" + authorizationEndpoint,
+                "Authorization code not received from non-interactive authorization endpoint $authorizationEndpoint",
             )
     }
 

@@ -60,23 +60,25 @@ class AuthorizationCodeFlowServiceV1Test {
         nonce = "state-nonce"
     )
 
-    private fun createRequest(
+       private fun createRequest(
         timeout: Long = 10_000,
         tokenCallback: suspend (io.mosip.vciclient.token.TokenRequest) -> TokenResponse = { error("unused") }
     ) = AuthorizationCodeCredentialRequest(
-        configuration = CredentialRequestConfiguration(
+        target = CredentialTarget(
             issuerMetadata = issuerMetadata,
             credentialConfigurationId = "UniversityDegreeCredential",
+            proofBindingContext = ProofBindingContext(proofSigningAlgorithmsSupported = listOf("ES256")),
+        ),
+        client = AuthorizationCodeClient(
             clientMetadata = clientMetadata,
             authorizationMethods = authorizationMethods,
         ),
-        options = CredentialRequestOptions(
-            proofBindingContext = ProofBindingContext(proofSigningAlgorithmsSupported = listOf("ES256")),
+        options = FlowOptions(
             downloadTimeoutInMillis = timeout
         ),
         getTokenResponse = tokenCallback
     )
-
+    
     @Test
     fun `requestCredentials should fetch nonce and request credential for v1 issuers`() {
         runBlocking {

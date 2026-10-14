@@ -4,7 +4,6 @@ import io.mosip.vciclient.constants.CodeChallengeMethod
 import io.mosip.vciclient.constants.AuthorizationResponseType
 import java.net.URLEncoder
 
-
 data class AuthorizationClientDetails(
     val clientId: String,
     val redirectUri: String,
@@ -23,12 +22,13 @@ data class AuthorizationRequest(
     val baseUrl: String,
     val client: AuthorizationClientDetails,
     val security: AuthorizationSecurityDetails,
+    
     val responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
 )
 
 object AuthorizationUrlBuilder {
     fun buildAuthorizationRequestUrl(
-      request: AuthorizationRequest
+        request: AuthorizationRequest
     ): String {
         return buildString {
             append(request.baseUrl)

@@ -16,21 +16,6 @@ import kotlinx.coroutines.withContext
 import java.util.logging.Logger
 
 
-data class PushedAuthorizationClientDetails(
-    val clientId: String,
-    val redirectUri: String,
-    val scope: String? = null,
-)
-
-data class PushedAuthorizationSecurityDetails(
-    val codeChallenge: String,
-    val state: String,
-    val nonce: String,
-    val dpopJkt: String? = null,
-    val codeChallengeMethod: CodeChallengeMethod = CodeChallengeMethod.S256,
-    val responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
-)
-
 data class PushedAuthorizationRequestOptions(
     val clientAuthParams: Map<String, String> = emptyMap(),
     val timeoutMillis: Long = Constants.DEFAULT_NETWORK_TIMEOUT_IN_MILLIS,
@@ -38,14 +23,17 @@ data class PushedAuthorizationRequestOptions(
 
 data class PushedAuthorizationRequest(
     val parEndpoint: String,
-    val client: PushedAuthorizationClientDetails,
-    val security: PushedAuthorizationSecurityDetails,
+    val client: AuthorizationClientDetails,
+    val security: AuthorizationSecurityDetails,
+     val responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
     val options: PushedAuthorizationRequestOptions = PushedAuthorizationRequestOptions(),
 )
 
-class PushedAuthorizationRequestService( 
-private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+class PushedAuthorizationRequestService (
+
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ){
+
     private val logger = Logger.getLogger(javaClass.simpleName)
 
     
@@ -55,7 +43,7 @@ private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
         val params = mutableMapOf<String, String>()
 
         params.putAll(request.options.clientAuthParams)
-        params["response_type"] = request.security.responseType.value
+        params["response_type"] = request.responseType.value
         params["client_id"] = request.client.clientId
         params["redirect_uri"] = request.client.redirectUri
         params["code_challenge"] = request.security.codeChallenge

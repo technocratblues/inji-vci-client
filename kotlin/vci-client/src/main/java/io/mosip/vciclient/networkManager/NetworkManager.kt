@@ -16,6 +16,18 @@ private const val ERROR_CODE = "error"
 private const val ERROR_DESCRIPTION = "error_description"
 private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "0:0:0:0:0:0:0:1")
 
+private fun isAllowedPlaintextHost(host: String): Boolean {
+    val lower = host.lowercase()
+    if (lower in LOOPBACK_HOSTS) return true
+    return try {
+        val addr = java.net.InetAddress.getByName(host)
+        if (addr.isLoopbackAddress) return true
+        val local = java.net.InetAddress.getLocalHost()
+        addr == local || lower == local.hostName.lowercase() || lower == local.hostAddress.lowercase()
+    } catch (_: Exception) {
+        false
+    }
+}
 object NetworkManager {
 
     private val baseClient = OkHttpClient()
@@ -35,7 +47,7 @@ object NetworkManager {
     ): NetworkResponse {
 
         val requestUrl = request.url
-        if (!requestUrl.isHttps && requestUrl.host.lowercase() !in LOOPBACK_HOSTS) {
+        if (!requestUrl.isHttps &&  !isAllowedPlaintextHost(requestUrl.host)) {
             throw NetworkRequestFailedException(
                 message = "Plaintext HTTP endpoints are not allowed; use HTTPS for: $requestUrl"
             )
@@ -120,22 +132,19 @@ object NetworkManager {
 
 
     private fun parseServerErrorResponse(responseBody: String): Pair<String?, String?> {
-    return try {
-        val json = JSONObject(responseBody)
-
-        Pair(
-            json.optString(ERROR_CODE),
-            json.optString(ERROR_DESCRIPTION)
-        )
-    } catch (_: Exception) {
-        Logger.getLogger(NetworkManager::class.java.name)
-            .warning("Failed to parse server error response")
-
-        Pair(null, responseBody)
+       if (responseBody.isBlank()) return Pair(null, null)
+        return try {
+            val json = JSONObject(responseBody)
+            val issuerErrorCode = json.optString(ERROR_CODE).takeIf { it.isNotEmpty() }
+            val issuerErrorDescription = json.optString(ERROR_DESCRIPTION).takeIf { it.isNotEmpty() }
+            Pair(issuerErrorCode, issuerErrorDescription)
+        } catch (_: Exception) {
+            Logger.getLogger(NetworkManager::class.java.name)
+                .warning("Failed to parse server error response")
+            Pair(null, responseBody)
+        }
     }
     }
-
-}
 
 data class NetworkResponse(
     val body: String,

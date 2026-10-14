@@ -56,7 +56,7 @@ class AuthorizationCodeFlowServiceTest {
     private lateinit var getProofJwt: ProofJwtCallback
     private lateinit var getTokenResponse: TokenResponseCallback
 
-    private fun createRequest(
+       private fun createRequest(
         issuerMetadata: IssuerMetadata = resolvedIssuerMetadata,
         credentialConfigurationId: String = this.credentialConfigurationId,
         clientMetadata: ClientMetadata = this.clientMetadata,
@@ -68,24 +68,24 @@ class AuthorizationCodeFlowServiceTest {
         traceabilityId: String? = null,
         dpopManager: DPoPManager? = null,
     ) = AuthorizationCodeCredentialRequest(
-        configuration = CredentialRequestConfiguration(
+        target = CredentialTarget(
             issuerMetadata = issuerMetadata,
             credentialConfigurationId = credentialConfigurationId,
+            proofBindingContext = proofBindingContext,
+        ),
+        client = AuthorizationCodeClient(
             clientMetadata = clientMetadata,
             authorizationMethods = authorizationMethods,
+            credentialOffer = credentialOffer,
         ),
         options = if (dpopManager != null) {
-            CredentialRequestOptions(
-                proofBindingContext = proofBindingContext,
-                credentialOffer = credentialOffer,
+            FlowOptions(
                 downloadTimeoutInMillis = downloadTimeOutInMillis,
                 traceabilityId = traceabilityId,
                 dpopManager = dpopManager,
             )
         } else {
-            CredentialRequestOptions(
-                proofBindingContext = proofBindingContext,
-                credentialOffer = credentialOffer,
+            FlowOptions(
                 downloadTimeoutInMillis = downloadTimeOutInMillis,
                 traceabilityId = traceabilityId,
             )

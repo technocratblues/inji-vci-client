@@ -16,8 +16,10 @@ import io.mosip.vciclient.issuerMetadata.IssuerMetadataResult
 import io.mosip.vciclient.issuerMetadata.IssuerMetadataService
 import io.mosip.vciclient.proof.toProofBindingContext
 import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeCredentialRequest
-import io.mosip.vciclient.authorizationCodeFlow.CredentialRequestConfiguration
-import io.mosip.vciclient.authorizationCodeFlow.CredentialRequestOptions
+import io.mosip.vciclient.authorizationCodeFlow.CredentialTarget
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
+
 
 data class TrustedIssuerCredentialRequest(
     val credentialIssuer: String,
@@ -29,7 +31,6 @@ data class TrustedIssuerCredentialRequest(
     val dpopManager: DPoPManager = DPoPManager(),
 )
 
-
 class TrustedIssuerFlowHandler internal constructor(
     private val authService: AuthorizationCodeFlowService = AuthorizationCodeFlowService(),
     private val issuerMetadataService: IssuerMetadataService = IssuerMetadataService(),
@@ -38,25 +39,25 @@ class TrustedIssuerFlowHandler internal constructor(
         request: TrustedIssuerCredentialRequest,
         getProofs: ProofsCallback,
     ): CredentialResponse {
-        val issuerMetadata = loadIssuerMetadata(
-            credentialIssuer = request.credentialIssuer,
-            credentialConfigurationId = request.credentialConfigurationId,
+        val issuerMetadata = loadIssuerMetadata(credentialIssuer = request.credentialIssuer, 
+        credentialConfigurationId = request.credentialConfigurationId,
         )
-         val proofBindingContext = issuerMetadata.toProofBindingContext(
-            request.credentialConfigurationId,
-        )
+        val proofBindingContext = issuerMetadata.toProofBindingContext(request.credentialConfigurationId,)
 
         return when (issuerMetadata.issuerMetadata.specVersion) {
             OID4VCIVersion.V1 -> authService.requestCredentials(
     request = AuthorizationCodeCredentialRequest(
-        configuration = CredentialRequestConfiguration(
+           target = CredentialTarget(
             issuerMetadata = issuerMetadata.issuerMetadata,
             credentialConfigurationId = request.credentialConfigurationId,
+            proofBindingContext = proofBindingContext,
+         ),
+        client = AuthorizationCodeClient(
             clientMetadata = request.clientMetadata,
             authorizationMethods = request.authorizationMethods,
+            credentialOffer = null,
         ),
-        options = CredentialRequestOptions(
-            proofBindingContext = proofBindingContext,
+        options = FlowOptions(
             downloadTimeoutInMillis = request.downloadTimeoutInMillis,
             dpopManager = request.dpopManager,
         ),
@@ -72,15 +73,18 @@ class TrustedIssuerFlowHandler internal constructor(
                         ?: throw DownloadFailedException("Draft13 issuer requires a single JWT proof")
                 }
                 val draft13Response = authService.requestCredentialsDraft13(
-    request = AuthorizationCodeCredentialRequest(
-        configuration = CredentialRequestConfiguration(
+        request = AuthorizationCodeCredentialRequest(
+            target = CredentialTarget(
             issuerMetadata = issuerMetadata.issuerMetadata,
             credentialConfigurationId = request.credentialConfigurationId,
+            proofBindingContext = proofBindingContext,
+        ),
+        client = AuthorizationCodeClient(
             clientMetadata = request.clientMetadata,
             authorizationMethods = request.authorizationMethods,
+            credentialOffer = null,
         ),
-        options = CredentialRequestOptions(
-            proofBindingContext = proofBindingContext,
+        options = FlowOptions(
             downloadTimeoutInMillis = request.downloadTimeoutInMillis,
             dpopManager = request.dpopManager,
         ),

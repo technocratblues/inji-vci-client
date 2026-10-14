@@ -10,63 +10,73 @@ import io.mosip.vciclient.exception.PushedAuthorizationRequestException
 import io.mosip.vciclient.exception.VCIClientException
 import io.mosip.vciclient.networkManager.HttpMethod
 import io.mosip.vciclient.networkManager.NetworkManager
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.logging.Logger
 
-class PushedAuthorizationRequestService {
+
+data class PushedAuthorizationRequestOptions(
+    val clientAuthParams: Map<String, String> = emptyMap(),
+    val timeoutMillis: Long = Constants.DEFAULT_NETWORK_TIMEOUT_IN_MILLIS,
+)
+
+data class PushedAuthorizationRequest(
+    val parEndpoint: String,
+    val client: AuthorizationClientDetails,
+    val security: AuthorizationSecurityDetails,
+     val responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
+    val options: PushedAuthorizationRequestOptions = PushedAuthorizationRequestOptions(),
+)
+
+class PushedAuthorizationRequestService (
+
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+){
+
     private val logger = Logger.getLogger(javaClass.simpleName)
 
+    
     suspend fun pushAuthorizationRequest(
-        parEndpoint: String,
-        clientId: String,
-        redirectUri: String,
-        codeChallenge: String,
-        state: String,
-        nonce: String,
-        scope: String? = null,
-        dpopJkt: String? = null,
-        codeChallengeMethod: CodeChallengeMethod = CodeChallengeMethod.S256,
-        responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
-        clientAuthParams: Map<String, String> = emptyMap(),
-        timeoutMillis: Long = Constants.DEFAULT_NETWORK_TIMEOUT_IN_MILLIS,
-    ): PushedAuthorizationResponse = withContext(Dispatchers.IO) {
+        request: PushedAuthorizationRequest,
+    ): PushedAuthorizationResponse = withContext(ioDispatcher) {
         val params = mutableMapOf<String, String>()
-        params.putAll(clientAuthParams)
-        params["response_type"] = responseType.value
-        params["client_id"] = clientId
-        params["redirect_uri"] = redirectUri
-        params["code_challenge"] = codeChallenge
-        params["code_challenge_method"] = codeChallengeMethod.value
-        params["state"] = state
-        params["nonce"] = nonce
-        if (!scope.isNullOrBlank()) {
-            params["scope"] = scope
+
+        params.putAll(request.options.clientAuthParams)
+        params["response_type"] = request.responseType.value
+        params["client_id"] = request.client.clientId
+        params["redirect_uri"] = request.client.redirectUri
+        params["code_challenge"] = request.security.codeChallenge
+        params["code_challenge_method"] = request.security.codeChallengeMethod.value
+        params["state"] = request.security.state
+        params["nonce"] = request.security.nonce
+        if (!request.client.scope.isNullOrBlank()) {
+            params["scope"] = request.client.scope
         }
-        if (!dpopJkt.isNullOrBlank()) {
-            params["dpop_jkt"] = dpopJkt
+        if (!request.security.dpopJkt.isNullOrBlank()) {
+            params["dpop_jkt"] = request.security.dpopJkt
         }
 
-        logger.info("Pushing authorization request to PAR endpoint: $parEndpoint")
+        logger.info("Pushing authorization request to PAR endpoint: ${request.parEndpoint}")
 
         val response = try {
             NetworkManager.sendRequest(
-                url = parEndpoint,
+                url = request.parEndpoint,
                 method = HttpMethod.POST,
                 headers = mapOf(CONTENT_TYPE to APPLICATION_X_WWW_FORM_URLENCODED),
                 bodyParams = params,
-                timeoutMillis = timeoutMillis,
+                timeoutMillis = request.options.timeoutMillis,
             )
         } catch (e: VCIClientException) {
             throw PushedAuthorizationRequestException(
-                "PAR request failed at $parEndpoint: ${e.message}",
+                "PAR request failed at ${request.parEndpoint}: ${e.message}",
                 issuerErrorCode = e.issuerErrorCode,
                 issuerErrorDescription = e.issuerErrorDescription,
                 cause = e,
             )
         } catch (e: Exception) {
             throw PushedAuthorizationRequestException(
-                "PAR request failed at $parEndpoint: ${e.message}",
+                "PAR request failed at ${request.parEndpoint}: ${e.message}",
                 issuerErrorCode = null,
                 issuerErrorDescription = null,
                 cause = e,
@@ -78,7 +88,7 @@ class PushedAuthorizationRequestService {
         )
         if (parResponse == null || parResponse.requestUri.isNullOrBlank()) {
             throw PushedAuthorizationRequestException(
-                "Invalid PAR response from $parEndpoint: missing request_uri"
+                "Invalid PAR response from ${request.parEndpoint}: missing request_uri"
             )
         }
         parResponse

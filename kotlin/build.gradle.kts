@@ -7,7 +7,7 @@ plugins {
 
 subprojects {
     configurations.all {
-        // The 'titanium-json-ld' library (required for LDP_VC) transitively pins Bouncy Castle to v1.60.
+        //titanium-json-ld' library (required for LDP_VC) transitively pins Bouncy Castle to v1.60.
         // However, the modern security libraries ('Tink', 'Nimbus') required for JWT_VC strictly require v1.70+.
         resolutionStrategy.eachDependency {
             if (requested.group == "org.bouncycastle" && requested.name.contains("bcprov")) {

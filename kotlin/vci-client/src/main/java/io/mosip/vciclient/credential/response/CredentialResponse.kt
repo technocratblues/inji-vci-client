@@ -11,7 +11,7 @@ data class CredentialItem(
 
 data class CredentialResponse(
     @SerializedName("credentials")
-    val credentials: List<CredentialItem>? = null,
+    val credentials: List<CredentialItem?>? = null,
 
     @SerializedName(value = "credential_configuration_id", alternate = ["credentialConfigurationId"])
     var credentialConfigurationId: String? = null,

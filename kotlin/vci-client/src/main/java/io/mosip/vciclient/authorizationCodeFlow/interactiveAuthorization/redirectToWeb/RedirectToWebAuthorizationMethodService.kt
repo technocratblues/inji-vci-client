@@ -7,11 +7,15 @@ import io.mosip.vciclient.authorizationCodeFlow.interactiveAuthorization.respons
 import io.mosip.vciclient.authorizationCodeFlow.interactiveAuthorization.handler.InteractionType
 import io.mosip.vciclient.authorizationServer.AuthorizationUrlBuilder
 import io.mosip.vciclient.authorizationServer.PushedAuthorizationRequestService
+import io.mosip.vciclient.authorizationServer.PushedAuthorizationRequest
 import io.mosip.vciclient.constants.OpenWebPageCallback
 import io.mosip.vciclient.exception.InteractiveAuthorizationException
 import io.mosip.vciclient.exception.PushedAuthorizationRequestException
 import kotlinx.coroutines.CancellationException
 import java.util.logging.Logger
+import io.mosip.vciclient.authorizationServer.AuthorizationRequest
+import io.mosip.vciclient.authorizationServer.AuthorizationClientDetails
+import io.mosip.vciclient.authorizationServer.AuthorizationSecurityDetails
 
 class RedirectToWebAuthorizationMethodService(
     val openWebPage: OpenWebPageCallback,
@@ -90,14 +94,20 @@ class RedirectToWebAuthorizationMethodService(
         parEndpoint: String,
     ): String {
         val parResponse = parService.pushAuthorizationRequest(
-            parEndpoint = parEndpoint,
-            clientId = requestData.clientMetadata.clientId,
-            redirectUri = requestData.clientMetadata.redirectUri,
-            codeChallenge = requestData.pkceSession.codeChallenge,
-            state = requestData.pkceSession.state,
-            nonce = requestData.pkceSession.nonce,
-            scope = requestData.scope,
-            dpopJkt = requestData.dpopJkt
+            PushedAuthorizationRequest(
+                parEndpoint = parEndpoint,
+                client = AuthorizationClientDetails(
+                    clientId = requestData.clientMetadata.clientId,
+                    redirectUri = requestData.clientMetadata.redirectUri,
+                    scope = requestData.scope,
+                ),
+                security = AuthorizationSecurityDetails(
+                    codeChallenge = requestData.pkceSession.codeChallenge,
+                    state = requestData.pkceSession.state,
+                    nonce = requestData.pkceSession.nonce,
+                    dpopJkt = requestData.dpopJkt,
+                ),
+            )
         )
         val requestUri = parResponse.requestUri
             ?: throw PushedAuthorizationRequestException(
@@ -114,14 +124,20 @@ class RedirectToWebAuthorizationMethodService(
         requestData: ImplicitAuthorizationRequestData,
     ): String {
         return AuthorizationUrlBuilder.buildAuthorizationRequestUrl(
-            baseUrl = requestData.authorizeUrl,
-            clientId = requestData.clientMetadata.clientId,
-            redirectUri = requestData.clientMetadata.redirectUri,
-            scope = requestData.scope,
-            state = requestData.pkceSession.state,
-            codeChallenge = requestData.pkceSession.codeChallenge,
-            nonce = requestData.pkceSession.nonce,
-            dpopJkt = requestData.dpopJkt
+            AuthorizationRequest(
+                baseUrl = requestData.authorizeUrl,
+                client = io.mosip.vciclient.authorizationServer.AuthorizationClientDetails(
+                    clientId = requestData.clientMetadata.clientId,
+                    redirectUri = requestData.clientMetadata.redirectUri,
+                    scope = requestData.scope,
+                ),
+                security = io.mosip.vciclient.authorizationServer.AuthorizationSecurityDetails(
+                    state = requestData.pkceSession.state,
+                    codeChallenge = requestData.pkceSession.codeChallenge,
+                    nonce = requestData.pkceSession.nonce,
+                    dpopJkt = requestData.dpopJkt,
+                ),
+            )
         )
     }
 }

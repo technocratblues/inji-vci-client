@@ -29,6 +29,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.jupiter.api.assertThrows
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
+import io.mosip.vciclient.credentialOffer.IssuanceCallbacks
 
 class CredentialOfferFlowHandlerTest {
     private val mockCredentialResponse = CredentialResponseDraft13(
@@ -50,6 +53,22 @@ class CredentialOfferFlowHandlerTest {
     private lateinit var getTokenResponse: TokenResponseCallback
     private lateinit var onCheckIssuerTrust: CheckIssuerTrustCallback
 
+    private fun createDownloadRequest(
+        traceabilityId: String? = null,
+    ) = CredentialDownloadRequest(
+        client = AuthorizationCodeClient(
+            clientMetadata = mockClientMetadata,
+            authorizationMethods = listOf(authorizationMethod),
+        ),
+        callbacks = IssuanceCallbacks(
+            getTxCode = txCode,
+            getTokenResponse = getTokenResponse,
+            onCheckIssuerTrust = onCheckIssuerTrust,
+        ),
+        options = FlowOptions(
+            traceabilityId = traceabilityId,
+    )
+    )
 
     @Before
     fun setup() {
@@ -112,13 +131,8 @@ class CredentialOfferFlowHandlerTest {
         coEvery {
             anyConstructed<PreAuthCodeFlowService>().requestCredentialsDraft13(
                 any(),
-                ProofBindingContext(proofSigningAlgorithmsSupported = listOf("ES256"), proofTypesSupported = listOf("jwt")),
                 any(),
-                any(),
-                any(),
-                any(),
-                offer = any(),
-                dpopManager = any()
+                any()
             )
         } returns mockCredentialResponse
 
@@ -127,12 +141,8 @@ class CredentialOfferFlowHandlerTest {
 
         val result = CredentialOfferFlowHandler().downloadCredentialsDraft13(
             credentialOffer = "some-offer",
-            clientMetadata = mockClientMetadata,
-            getTxCode = txCode,
-            getTokenResponse = getTokenResponse,
             getProofJwt = getProofJwt,
-            authorizationMethods = listOf(authorizationMethod),
-            onCheckIssuerTrust = onCheckIssuerTrust,
+            request = createDownloadRequest()
         )
 
         assertEquals(mockCredentialResponse, result)
@@ -152,12 +162,8 @@ class CredentialOfferFlowHandlerTest {
         assertThrows<CredentialOfferFetchFailedException> {
             CredentialOfferFlowHandler().downloadCredentialsDraft13(
                 credentialOffer = "some-offer",
-                clientMetadata = mockClientMetadata,
-                getTxCode = txCode,
-                getTokenResponse = getTokenResponse,
                 getProofJwt = getProofJwt,
-                authorizationMethods = listOf(authorizationMethod),
-                onCheckIssuerTrust = onCheckIssuerTrust,
+                request = createDownloadRequest()
             )
         }
     }
@@ -177,12 +183,7 @@ class CredentialOfferFlowHandlerTest {
             anyConstructed<PreAuthCodeFlowService>().requestCredentialsDraft13(
                 any(),
                 any(),
-                any(),
-                any(),
-                any(),
-                any(),
-                offer = any(),
-                dpopManager = any()
+                any()
             )
         } returns CredentialResponseDraft13(
             credential = JsonNull.INSTANCE,
@@ -196,12 +197,8 @@ class CredentialOfferFlowHandlerTest {
         assertThrows<CredentialOfferFetchFailedException> {
             CredentialOfferFlowHandler().downloadCredentialsDraft13(
                 credentialOffer = "some-offer",
-                clientMetadata = mockClientMetadata,
-                getTxCode = txCode,
-                getTokenResponse = getTokenResponse,
-                authorizationMethods = listOf(authorizationMethod),
                 getProofJwt = getProofJwt,
-                onCheckIssuerTrust = onCheckIssuerTrust,
+                request = createDownloadRequest()
             )
         }
     }
@@ -227,12 +224,8 @@ class CredentialOfferFlowHandlerTest {
             assertThrows<CredentialOfferFetchFailedException> {
                 CredentialOfferFlowHandler().downloadCredentialsDraft13(
                     credentialOffer = "some-offer",
-                    clientMetadata = mockClientMetadata,
-                    getTxCode = txCode,
-                    getTokenResponse = getTokenResponse,
-                    authorizationMethods = listOf(authorizationMethod),
                     getProofJwt = getProofJwt,
-                    onCheckIssuerTrust = onCheckIssuerTrust,
+                    request = createDownloadRequest()
                 )
             }
         }
@@ -256,12 +249,8 @@ class CredentialOfferFlowHandlerTest {
             val downloadFailedException = assertThrows<DownloadFailedException> {
                 CredentialOfferFlowHandler().downloadCredentialsDraft13(
                     credentialOffer = "some-offer",
-                    clientMetadata = mockClientMetadata,
-                    getTxCode = txCode,
-                    getTokenResponse = getTokenResponse,
-                    authorizationMethods = listOf(authorizationMethod),
                     getProofJwt = getProofJwt,
-                    onCheckIssuerTrust = onCheckIssuerTrust,
+                    request = createDownloadRequest()
                 )
             }
 
@@ -286,12 +275,8 @@ class CredentialOfferFlowHandlerTest {
             runBlocking {
                 handler.downloadCredentialsDraft13(
                     credentialOffer = "dummy-offer",
-                    clientMetadata = mockClientMetadata,
-                    getTxCode = txCode,
-                    getTokenResponse = getTokenResponse,
                     getProofJwt = getProofJwt,
-                    authorizationMethods = listOf(authorizationMethod),
-                    onCheckIssuerTrust = onCheckIssuerTrust
+                    request = createDownloadRequest()
                 )
             }
         }
@@ -314,12 +299,6 @@ class CredentialOfferFlowHandlerTest {
             anyConstructed<PreAuthCodeFlowService>().requestCredentialsDraft13(
                 any(),
                 any(),
-                any(),
-                any(),
-                any(),
-                any(),
-                any(),
-                any(),
                 any()
             )
         } returns CredentialResponseDraft13(
@@ -332,12 +311,8 @@ class CredentialOfferFlowHandlerTest {
             runBlocking {
                 handler.downloadCredentialsDraft13(
                     credentialOffer = "dummy-offer",
-                    clientMetadata = mockClientMetadata,
-                    getTxCode = txCode,
-                    getTokenResponse = getTokenResponse,
                     getProofJwt = getProofJwt,
-                    authorizationMethods = listOf(authorizationMethod),
-                    onCheckIssuerTrust = onCheckIssuerTrust
+                    request = createDownloadRequest()
                 )
             }
         }
@@ -358,12 +333,8 @@ class CredentialOfferFlowHandlerTest {
             runBlocking {
                 handler.downloadCredentialsDraft13(
                     credentialOffer = "dummy-offer",
-                    clientMetadata = mockClientMetadata,
-                    getTxCode = txCode,
-                    getTokenResponse = getTokenResponse,
                     getProofJwt = getProofJwt,
-                    authorizationMethods = listOf(authorizationMethod),
-                    onCheckIssuerTrust = onCheckIssuerTrust
+                    request = createDownloadRequest()
                 )
             }
         }
@@ -382,12 +353,6 @@ class CredentialOfferFlowHandlerTest {
             anyConstructed<PreAuthCodeFlowService>().requestCredentialsDraft13(
                 any(),
                 any(),
-                any(),
-                any(),
-                any(),
-                any(),
-                any(),
-                any(),
                 any()
             )
         } returns mockCredentialResponse
@@ -396,12 +361,8 @@ class CredentialOfferFlowHandlerTest {
             runBlocking {
                 handler.downloadCredentialsDraft13(
                     credentialOffer = "dummy-offer",
-                    clientMetadata = mockClientMetadata,
-                    getTxCode = txCode,
-                    getTokenResponse = getTokenResponse,
                     getProofJwt = getProofJwt,
-                    authorizationMethods = listOf(authorizationMethod),
-                    onCheckIssuerTrust = onCheckIssuerTrust
+                    request = createDownloadRequest()
                 )
             }
         }
@@ -445,29 +406,15 @@ class CredentialOfferFlowHandlerTest {
 
         coEvery {
             anyConstructed<AuthorizationCodeFlowService>().requestCredentialsDraft13(
-                issuerMetadata = issuerMetadataResult.issuerMetadata,
-                credentialConfigurationId = "UniversityDegreeCredential",
-                clientMetadata = mockClientMetadata,
-                getTokenResponse = getTokenResponse,
-                getProofJwt = getProofJwt,
-                credentialOffer = offer,
-                downloadTimeOutInMillis = any(),
-                proofBindingContext = ProofBindingContext(proofSigningAlgorithmsSupported = listOf("ES256"), proofTypesSupported = listOf("jwt")),
-                authorizationMethods = listOf(authorizationMethod),
-                traceabilityId = "trace-id",
-                dpopManager = any()
+                any(),
+                any()
             )
         } returns mockCredentialResponse
 
         val result = CredentialOfferFlowHandler().downloadCredentialsDraft13(
             credentialOffer = "some-offer",
-            clientMetadata = mockClientMetadata,
-            getTxCode = txCode,
-            getTokenResponse = getTokenResponse,
             getProofJwt = getProofJwt,
-            authorizationMethods = listOf(authorizationMethod),
-            onCheckIssuerTrust = onCheckIssuerTrust,
-            traceabilityId = "trace-id"
+            request = createDownloadRequest(traceabilityId = "trace-id")
         )
 
         assertEquals(mockCredentialResponse, result)

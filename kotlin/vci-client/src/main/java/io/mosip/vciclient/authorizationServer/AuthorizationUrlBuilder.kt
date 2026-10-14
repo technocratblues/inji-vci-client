@@ -4,30 +4,43 @@ import io.mosip.vciclient.constants.CodeChallengeMethod
 import io.mosip.vciclient.constants.AuthorizationResponseType
 import java.net.URLEncoder
 
+data class AuthorizationClientDetails(
+    val clientId: String,
+    val redirectUri: String,
+    val scope: String,
+)
+
+data class AuthorizationSecurityDetails(
+    val state: String,
+    val codeChallenge: String,
+    val nonce: String,
+    val dpopJkt: String,
+    val codeChallengeMethod: CodeChallengeMethod = CodeChallengeMethod.S256,
+)
+
+data class AuthorizationRequest(
+    val baseUrl: String,
+    val client: AuthorizationClientDetails,
+    val security: AuthorizationSecurityDetails,
+    
+    val responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
+)
+
 object AuthorizationUrlBuilder {
     fun buildAuthorizationRequestUrl(
-        baseUrl: String,
-        clientId: String,
-        redirectUri: String,
-        scope: String,
-        responseType: AuthorizationResponseType = AuthorizationResponseType.CODE,
-        state: String,
-        codeChallenge: String,
-        codeChallengeMethod: CodeChallengeMethod = CodeChallengeMethod.S256,
-        nonce: String,
-        dpopJkt: String,
+        request: AuthorizationRequest
     ): String {
         return buildString {
-            append(baseUrl)
-            append("?client_id=").append(encode(clientId))
-            append("&redirect_uri=").append(encode(redirectUri))
-            append("&response_type=").append(encode(responseType.value))
-            append("&scope=").append(encode(scope))
-            append("&state=").append(encode(state))
-            append("&code_challenge=").append(encode(codeChallenge))
-            append("&code_challenge_method=").append(encode(codeChallengeMethod.value))
-            append("&nonce=").append(encode(nonce))
-            append("&dpop_jkt=").append(encode(dpopJkt))
+            append(request.baseUrl)
+            append("?client_id=").append(encode(request.client.clientId))
+            append("&redirect_uri=").append(encode(request.client.redirectUri))
+            append("&response_type=").append(encode(request.responseType.value))
+            append("&scope=").append(encode(request.client.scope))
+            append("&state=").append(encode(request.security.state))
+            append("&code_challenge=").append(encode(request.security.codeChallenge))
+            append("&code_challenge_method=").append(encode(request.security.codeChallengeMethod.value))
+            append("&nonce=").append(encode(request.security.nonce))
+            append("&dpop_jkt=").append(encode(request.security.dpopJkt))
         }
     }
 

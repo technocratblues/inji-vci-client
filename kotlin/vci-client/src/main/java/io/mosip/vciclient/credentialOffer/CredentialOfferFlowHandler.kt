@@ -1,7 +1,10 @@
 package io.mosip.vciclient.credentialOffer
 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import io.mosip.vciclient.proof.ProofBindingContext
 import io.mosip.vciclient.proof.toProofBindingContext
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeCredentialRequest
 import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeFlowService
 import io.mosip.vciclient.authorizationCodeFlow.AuthorizationMethod
 import io.mosip.vciclient.authorizationCodeFlow.clientMetadata.ClientMetadata
@@ -20,7 +23,26 @@ import io.mosip.vciclient.exception.CredentialOfferFetchFailedException
 import io.mosip.vciclient.exception.DownloadFailedException
 import io.mosip.vciclient.issuerMetadata.IssuerMetadataResult
 import io.mosip.vciclient.issuerMetadata.IssuerMetadataService
+import io.mosip.vciclient.preAuthCodeFlow.CredentialRequestContext
 import io.mosip.vciclient.preAuthCodeFlow.PreAuthCodeFlowService
+import io.mosip.vciclient.preAuthCodeFlow.PreAuthFlowOptions
+import io.mosip.vciclient.authorizationCodeFlow.CredentialTarget
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
+
+private const val UNSUPPORTED_GRANT_TYPE_ERROR = "Credential offer does not contain a supported grant type"
+
+internal data class IssuanceCallbacks(
+    val getTxCode: TxCodeCallback? = null,
+    val getTokenResponse: TokenResponseCallback,
+    val onCheckIssuerTrust: CheckIssuerTrustCallback? = null,
+)
+
+internal data class CredentialDownloadRequest(
+    val client: AuthorizationCodeClient,
+    val callbacks: IssuanceCallbacks,
+    val options: FlowOptions = FlowOptions(),
+)
 
 class CredentialOfferFlowHandler internal constructor(
     private val credentialOfferService: CredentialOfferService = CredentialOfferService(),
@@ -28,52 +50,52 @@ class CredentialOfferFlowHandler internal constructor(
     private val preAuthFlowService: PreAuthCodeFlowService = PreAuthCodeFlowService(),
     private val authorizationCodeFlowService: AuthorizationCodeFlowService = AuthorizationCodeFlowService(),
 ) {
-    suspend fun downloadCredentials(
+     internal suspend fun downloadCredentials(
         credentialOffer: String,
-        clientMetadata: ClientMetadata,
-        getTxCode: TxCodeCallback?,
-        getTokenResponse: TokenResponseCallback,
         getProofs: ProofsCallback,
-        authorizationMethods: List<AuthorizationMethod>,
-        onCheckIssuerTrust: CheckIssuerTrustCallback? = null,
-        downloadTimeoutInMillis: Long = Constants.DEFAULT_NETWORK_TIMEOUT_IN_MILLIS,
-        traceabilityId: String? = null,
-        dpopManager: DPoPManager = DPoPManager(),
+        request: CredentialDownloadRequest,
     ): CredentialResponse {
-        val result = executeDownloadCredentials(
+        val callbacks = request.callbacks
+        val flowOptions = request.options
+        return executeDownloadCredentials(
             credentialOffer = credentialOffer,
-            onCheckIssuerTrust = onCheckIssuerTrust,
+            onCheckIssuerTrust = callbacks.onCheckIssuerTrust,
         ) { offer, issuerMetadataResponse, credentialConfigurationId, proofBindingContext ->
             when (issuerMetadataResponse.issuerMetadata.specVersion) {
                 OID4VCIVersion.V1 -> {
                     if (offer.isPreAuthorizedFlow()) {
                         preAuthFlowService.requestCredentials(
-                            issuerMetadata = issuerMetadataResponse.issuerMetadata,
-                            proofBindingContext = proofBindingContext,
-                            getTokenResponse = getTokenResponse,
+                            context = CredentialRequestContext(
+                                issuerMetadata = issuerMetadataResponse.issuerMetadata,
+                                proofBindingContext = proofBindingContext,
+                                credentialConfigurationId = credentialConfigurationId,
+                            ),
+                            options = PreAuthFlowOptions(
+                                getTokenResponse = callbacks.getTokenResponse,
+                                offer = offer,
+                                getTxCode = callbacks.getTxCode,
+                                downloadTimeoutInMillis = flowOptions.downloadTimeoutInMillis,
+                                dpopManager = flowOptions.dpopManager,
+                            ),
                             getProofs = getProofs,
-                            credentialConfigurationId = credentialConfigurationId,
-                            getTxCode = getTxCode,
-                            downloadTimeoutInMillis = downloadTimeoutInMillis,
-                            offer = offer,
-                            dpopManager = dpopManager
                         )
                     } else if (offer.isAuthorizationCodeFlow()) {
+                        val authOpts = request.client
                         authorizationCodeFlowService.requestCredentials(
-                            issuerMetadata = issuerMetadataResponse.issuerMetadata,
-                            credentialConfigurationId = credentialConfigurationId,
-                            clientMetadata = clientMetadata,
-                            getTokenResponse = getTokenResponse,
+                            request = AuthorizationCodeCredentialRequest(
+                                target = CredentialTarget(
+                                    issuerMetadata = issuerMetadataResponse.issuerMetadata,
+                                    credentialConfigurationId = credentialConfigurationId,
+                                    proofBindingContext = proofBindingContext,
+                                ),
+                               client = request.client.copy(credentialOffer = offer),
+                                options = flowOptions,
+                                getTokenResponse = callbacks.getTokenResponse,
+                            ),
                             getProofs = getProofs,
-                            authorizationMethods = authorizationMethods,
-                            credentialOffer = offer,
-                            downloadTimeOutInMillis = downloadTimeoutInMillis,
-                            proofBindingContext = proofBindingContext,
-                            traceabilityId = traceabilityId,
-                            dpopManager = dpopManager
                         )
                     } else {
-                        throw CredentialOfferFetchFailedException("Credential offer does not contain a supported grant type")
+                        throw CredentialOfferFetchFailedException(UNSUPPORTED_GRANT_TYPE_ERROR)
                     }
                 }
 
@@ -86,35 +108,39 @@ class CredentialOfferFlowHandler internal constructor(
 
                     val draft13Response = if (offer.isPreAuthorizedFlow()) {
                         preAuthFlowService.requestCredentialsDraft13(
-                            issuerMetadata = issuerMetadataResponse.issuerMetadata,
-                            proofBindingContext = proofBindingContext,
-                            getTokenResponse = getTokenResponse,
+                            context = CredentialRequestContext(
+                                issuerMetadata = issuerMetadataResponse.issuerMetadata,
+                                proofBindingContext = proofBindingContext,
+                                credentialConfigurationId = credentialConfigurationId,
+                            ),
+                            options = PreAuthFlowOptions(
+                                getTokenResponse = callbacks.getTokenResponse,
+                                offer = offer,
+                                getTxCode = callbacks.getTxCode,
+                                downloadTimeoutInMillis = flowOptions.downloadTimeoutInMillis,
+                                dpopManager = flowOptions.dpopManager,
+                            ),
                             getProofJwt = proofJwtCallback,
-                            credentialConfigurationId = credentialConfigurationId,
-                            getTxCode = getTxCode,
-                            downloadTimeoutInMillis = downloadTimeoutInMillis,
-                            offer = offer,
-                            dpopManager = dpopManager
                         )
                     } else if (offer.isAuthorizationCodeFlow()) {
+                        val authOpts = request.client
                         authorizationCodeFlowService.requestCredentialsDraft13(
-                            issuerMetadata = issuerMetadataResponse.issuerMetadata,
-                            credentialConfigurationId = credentialConfigurationId,
-                            clientMetadata = clientMetadata,
-                            getTokenResponse = getTokenResponse,
+                            request = AuthorizationCodeCredentialRequest(
+                                target = CredentialTarget(
+                                    issuerMetadata = issuerMetadataResponse.issuerMetadata,
+                                    credentialConfigurationId = credentialConfigurationId,
+                                    proofBindingContext = proofBindingContext,
+                                ),
+                                client = request.client.copy(credentialOffer = offer),
+                                options = flowOptions,
+                                getTokenResponse = callbacks.getTokenResponse,
+                            ),
                             getProofJwt = proofJwtCallback,
-                            authorizationMethods = authorizationMethods,
-                            credentialOffer = offer,
-                            downloadTimeOutInMillis = downloadTimeoutInMillis,
-                            proofBindingContext = proofBindingContext,
-                            traceabilityId = traceabilityId,
-                            dpopManager = dpopManager
                         )
                     } else {
-                        throw CredentialOfferFetchFailedException("Credential offer does not contain a supported grant type")
+                        throw CredentialOfferFetchFailedException(UNSUPPORTED_GRANT_TYPE_ERROR)
                     }
-                    if(draft13Response.credential.isJsonNull)
-                    {
+                    if (draft13Response.credential.isJsonNull) {
                         throw CredentialOfferFetchFailedException("No credential response found")
                     }
                     CredentialResponse(
@@ -125,52 +151,55 @@ class CredentialOfferFlowHandler internal constructor(
                 }
             }
         }
-        return result
     }
 
-    suspend fun downloadCredentialsDraft13(
+     internal suspend fun downloadCredentialsDraft13(
         credentialOffer: String,
-        clientMetadata: ClientMetadata,
-        getTxCode: TxCodeCallback?,
-        getTokenResponse: TokenResponseCallback,
         getProofJwt: ProofJwtCallback,
-        authorizationMethods: List<AuthorizationMethod>,
-        onCheckIssuerTrust: CheckIssuerTrustCallback? = null,
-        downloadTimeoutInMillis: Long = Constants.DEFAULT_NETWORK_TIMEOUT_IN_MILLIS,
-        traceabilityId: String? = null,
+        request: CredentialDownloadRequest,
     ): CredentialResponseDraft13 {
+        val callbacks = request.callbacks
+        val flowOptions = request.options
         val result = executeDownloadCredentials(
             credentialOffer = credentialOffer,
-            onCheckIssuerTrust = onCheckIssuerTrust,
+            onCheckIssuerTrust = callbacks.onCheckIssuerTrust,
         ) { offer, issuerMetadataResponse, credentialConfigurationId, proofBindingContext ->
             if (offer.isPreAuthorizedFlow()) {
                 preAuthFlowService.requestCredentialsDraft13(
-                    issuerMetadata = issuerMetadataResponse.issuerMetadata,
-                    proofBindingContext = proofBindingContext,
-                    getTokenResponse = getTokenResponse,
+                    context = CredentialRequestContext(
+                        issuerMetadata = issuerMetadataResponse.issuerMetadata,
+                        proofBindingContext = proofBindingContext,
+                        credentialConfigurationId = credentialConfigurationId,
+                    ),
+                    options = PreAuthFlowOptions(
+                        getTokenResponse = callbacks.getTokenResponse,
+                        offer = offer,
+                        getTxCode = callbacks.getTxCode,
+                        downloadTimeoutInMillis = flowOptions.downloadTimeoutInMillis,
+                        dpopManager = flowOptions.dpopManager,
+                    ),
                     getProofJwt = getProofJwt,
-                    credentialConfigurationId = credentialConfigurationId,
-                    getTxCode = getTxCode,
-                    downloadTimeoutInMillis = downloadTimeoutInMillis,
-                    offer = offer
                 )
             } else if (offer.isAuthorizationCodeFlow()) {
+                val authOpts = request.client
                 authorizationCodeFlowService.requestCredentialsDraft13(
-                    issuerMetadata = issuerMetadataResponse.issuerMetadata,
-                    credentialConfigurationId = credentialConfigurationId,
-                    clientMetadata = clientMetadata,
-                    getTokenResponse = getTokenResponse,
+                    request = AuthorizationCodeCredentialRequest(
+                        target = CredentialTarget(
+                            issuerMetadata = issuerMetadataResponse.issuerMetadata,
+                            credentialConfigurationId = credentialConfigurationId,
+                            proofBindingContext = proofBindingContext,
+                        ),
+                        client = request.client.copy(credentialOffer = offer),
+                        options = flowOptions,
+                        getTokenResponse = callbacks.getTokenResponse,
+                    ),
                     getProofJwt = getProofJwt,
-                    authorizationMethods = authorizationMethods,
-                    credentialOffer = offer,
-                    downloadTimeOutInMillis = downloadTimeoutInMillis,
-                    proofBindingContext = proofBindingContext,
-                    traceabilityId = traceabilityId
                 )
             } else {
-                throw CredentialOfferFetchFailedException("Credential offer does not contain a supported grant type")
-            }
+                throw CredentialOfferFetchFailedException(UNSUPPORTED_GRANT_TYPE_ERROR)
         }
+        }
+
         if (result.credential.isJsonNull) {
             throw CredentialOfferFetchFailedException("No credential response found")
         }
@@ -193,8 +222,14 @@ class CredentialOfferFlowHandler internal constructor(
             offer.credentialIssuer,
             credentialConfigurationId
         )
-        val issuerDisplay =
-            issuerMetadataResponse.raw["display"] as? List<Map<String, Any>> ?: listOf(emptyMap())
+
+        val mapListType = object : TypeToken<List<Map<String, Any>>>() {}.type
+        val issuerDisplay: List<Map<String, Any>> = try {
+            Gson().fromJson(Gson().toJson(issuerMetadataResponse.raw["display"]), mapListType)
+                ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
 
         ensureIssuerTrust(
             credentialIssuer = offer.credentialIssuer,

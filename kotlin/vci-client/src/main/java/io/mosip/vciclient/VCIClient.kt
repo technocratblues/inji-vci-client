@@ -9,15 +9,24 @@ import io.mosip.vciclient.constants.ProofsCallback
 import io.mosip.vciclient.constants.TokenResponseCallback
 import io.mosip.vciclient.constants.TxCodeCallback
 import io.mosip.vciclient.credential.response.CredentialResponse
+import io.mosip.vciclient.credentialOffer.CredentialDownloadRequest
 import io.mosip.vciclient.credentialOffer.CredentialOfferFlowHandler
 import io.mosip.vciclient.dpop.DPoPManager
 import io.mosip.vciclient.exception.DPoPException
 import io.mosip.vciclient.exception.VCIClientException
 import io.mosip.vciclient.issuerMetadata.IssuerMetadataService
 import io.mosip.vciclient.trustedIssuer.TrustedIssuerFlowHandler
+import io.mosip.vciclient.trustedIssuer.TrustedIssuerCredentialRequest
 import java.util.logging.Logger
+import io.mosip.vciclient.authorizationCodeFlow.AuthorizationCodeClient
+import io.mosip.vciclient.authorizationCodeFlow.FlowOptions
+import io.mosip.vciclient.credentialOffer.IssuanceCallbacks
 
 class VCIClient(val traceabilityId: String) {
+    
+    companion object{
+        private const val VCI_ERROR_CODE = "VCI-010"
+    }
 
     private val logTag = Util.getLogTag(javaClass.simpleName, traceabilityId)
     private val logger = Logger.getLogger(logTag)
@@ -33,7 +42,7 @@ class VCIClient(val traceabilityId: String) {
             return dpopManager.generateTokenProof(dpopNonce)
         } catch (e: VCIClientException) {
             throw VCIClientException(
-                "VCI-010",
+                VCI_ERROR_CODE,
                 e.message,
                 cause = e,
                 issuerErrorCode = e.issuerErrorCode,
@@ -50,7 +59,7 @@ class VCIClient(val traceabilityId: String) {
         } catch (exception: VCIClientException) {
             logger.severe("Fetching issuer metadata failed due to ${exception.message}")
             throw VCIClientException(
-                "VCI-010",
+                VCI_ERROR_CODE,
                 exception.message,
                 cause = exception,
                 issuerErrorCode = exception.issuerErrorCode,
@@ -58,7 +67,7 @@ class VCIClient(val traceabilityId: String) {
             )
         } catch (e: Exception) {
             logger.severe("Fetching issuer metadata failed due to ${e.message}")
-            throw VCIClientException("VCI-010", "Unknown Exception - ${e.message}")
+            throw VCIClientException(VCI_ERROR_CODE, "Unknown Exception - ${e.message}")
         }
     }
 
@@ -70,7 +79,7 @@ class VCIClient(val traceabilityId: String) {
                 "Fetching credentialConfigurationsSupported from issuer metadata failed due to ${exception.message}"
             )
             throw VCIClientException(
-                "VCI-010",
+                VCI_ERROR_CODE,
                 exception.message,
                 cause = exception,
                 issuerErrorCode = exception.issuerErrorCode,
@@ -78,7 +87,7 @@ class VCIClient(val traceabilityId: String) {
             )
         } catch (e: Exception) {
             logger.severe("Fetching credentialConfigurationsSupported from issuer metadata failed")
-            throw VCIClientException("VCI-010", "Unknown Exception - ${e.message}", cause = e)
+            throw VCIClientException(VCI_ERROR_CODE, "Unknown Exception - ${e.message}", cause = e)
         }
     }
 
@@ -95,14 +104,16 @@ class VCIClient(val traceabilityId: String) {
         dpopManager.reset()
         try {
             return TrustedIssuerFlowHandler().downloadCredentials(
-                credentialIssuer = credentialIssuer,
-                credentialConfigurationId = credentialConfigurationId,
-                clientMetadata = clientMetadata,
-                getTokenResponse = getTokenResponse,
-                authorizationMethods = authorizations,
+                request = TrustedIssuerCredentialRequest(
+                    credentialIssuer = credentialIssuer,
+                    credentialConfigurationId = credentialConfigurationId,
+                    clientMetadata = clientMetadata,
+                    getTokenResponse = getTokenResponse,
+                    authorizationMethods = authorizations,
+                    downloadTimeoutInMillis = downloadTimeoutInMillis,
+                    dpopManager = dpopManager,
+                ),
                 getProofs = getProofs,
-                downloadTimeoutInMillis = downloadTimeoutInMillis,
-                dpopManager = dpopManager,
             )
         } catch (e: VCIClientException) {
             logger.severe("Downloading credential failed due to ${e.message}")
@@ -115,7 +126,7 @@ class VCIClient(val traceabilityId: String) {
             )
         } catch (e: Exception) {
             logger.severe("Downloading credential failed due to ${e.message}")
-            throw VCIClientException("VCI-010", "Unknown Exception - ${e.message}")
+            throw VCIClientException(VCI_ERROR_CODE, "Unknown Exception - ${e.message}")
         } finally {
             dpopManager.reset()
         }
@@ -136,16 +147,26 @@ class VCIClient(val traceabilityId: String) {
         try {
             return CredentialOfferFlowHandler().downloadCredentials(
                 credentialOffer = credentialOffer,
-                clientMetadata = clientMetadata,
-                getTxCode = getTxCode,
-                authorizationMethods = authorizations,
-                getTokenResponse = getTokenResponse,
                 getProofs = getProofs,
-                onCheckIssuerTrust = onCheckIssuerTrust,
-                downloadTimeoutInMillis = downloadTimeoutInMillis,
-                dpopManager = dpopManager
+                request = CredentialDownloadRequest(
+                    client = AuthorizationCodeClient(
+                        clientMetadata = clientMetadata,
+                        authorizationMethods = authorizations,
+                    ),
+                    callbacks = IssuanceCallbacks(
+                        getTxCode = getTxCode,
+                        getTokenResponse = getTokenResponse,
+                        onCheckIssuerTrust = onCheckIssuerTrust,
+                    ),
+                    options = FlowOptions(
+                        traceabilityId = traceabilityId,
+                        downloadTimeoutInMillis = downloadTimeoutInMillis,
+                        dpopManager = dpopManager,
+                    ),
+                ),
             )
         } catch (e: VCIClientException) {
+
             logger.severe("Downloading credential failed due to ${e.message}")
             throw VCIClientException(
                 code = e.code,
@@ -156,7 +177,7 @@ class VCIClient(val traceabilityId: String) {
             )
         } catch (e: Exception) {
             logger.severe("Downloading credential failed due to ${e.message}")
-            throw VCIClientException("VCI-010", "Unknown Exception - ${e.message}")
+            throw VCIClientException(VCI_ERROR_CODE, "Unknown Exception - ${e.message}")
         } finally {
             dpopManager.reset()
         }
